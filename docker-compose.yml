@@ -1,0 +1,8 @@
+# Optional. Only if you want MongoDB in Docker. Atlas or a local install works too.
+services:
+  mongo:
+    image: mongo:7
+    ports: ["27017:27017"]
+    volumes: [mongodata:/data/db]
+volumes:
+  mongodata:

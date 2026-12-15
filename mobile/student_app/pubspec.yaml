@@ -1,0 +1,12 @@
+name: weintern_student
+description: WeIntern Student App (Android and iOS)
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+dependencies:
+  flutter: { sdk: flutter }
+  flutter_secure_storage: ^9.2.4
+  weintern_core: { path: ../packages/weintern_core }
+flutter:
+  uses-material-design: true
