@@ -95,3 +95,12 @@ export const Otp = model("Otp", new Schema({
   expiresAt: { type: Date, expires: 0 },
   attempts: { type: Number, default: 0 },
 }, T));
+
+export const Notification = model("Notification", new Schema({
+  user: ref("User"),
+  kind: { type: String, default: "info" },
+  title: String,
+  body: String,
+  data: Schema.Types.Mixed,
+  read: { type: Boolean, default: false },
+}, T));

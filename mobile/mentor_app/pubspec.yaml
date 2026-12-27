@@ -9,3 +9,15 @@ dependencies:
   weintern_core: { path: ../packages/weintern_core }
 flutter:
   uses-material-design: true
+  assets:
+    - assets/images/
+dev_dependencies:
+  flutter_launcher_icons: ^0.9.3
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/icon/app_icon.png"
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/icon/app_icon_fg.png"
+  remove_alpha_ios: true

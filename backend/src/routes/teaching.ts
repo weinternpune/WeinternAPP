@@ -66,3 +66,61 @@ teaching.post("/submissions/:id/grade", requireRole("MENTOR", "ADMIN"), wrap(asy
   await audit(req.user!.id, "SUBMISSION_GRADED", s.id, b);
   res.json(s);
 }));
+
+// ---- Mentor home dashboard
+async function mentorBatches(mentorId: string) {
+  const courses = await Course.find({ mentor: mentorId }).select("title category");
+  const counts = await Enrollment.aggregate([
+    { $match: { course: { $in: courses.map((c) => c._id) } } },
+    { $group: { _id: "$course", n: { $sum: 1 } } },
+  ]);
+  const byCourse = new Map<string, number>(counts.map((c: any) => [String(c._id), c.n as number]));
+  return courses.map((c) => ({ id: c.id, title: c.title, category: c.category, students: byCourse.get(String(c._id)) ?? 0 }));
+}
+
+teaching.get("/mentor/batches", requireRole("MENTOR"), wrap(async (req, res) => {
+  res.json(await mentorBatches(req.user!.id));
+}));
+
+teaching.get("/mentor/dashboard", requireRole("MENTOR"), wrap(async (req, res) => {
+  const batches = await mentorBatches(req.user!.id);
+  const courseIds = batches.map((b) => b.id);
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const end = new Date(start); end.setDate(end.getDate() + 1);
+  const [students, classesToday, assignmentIds, next] = await Promise.all([
+    Enrollment.distinct("user", { course: { $in: courseIds } }),
+    LiveSession.countDocuments({ course: { $in: courseIds }, startsAt: { $gte: start, $lt: end } }),
+    Assignment.find({ course: { $in: courseIds } }).distinct("_id"),
+    LiveSession.findOne({ course: { $in: courseIds }, endsAt: { $gte: new Date() } }).sort({ startsAt: 1 }).populate("course", "title"),
+  ]);
+  const pendingTasks = await Submission.countDocuments({ assignment: { $in: assignmentIds }, status: { $in: ["SUBMITTED", "UNDER_REVIEW"] } });
+  const nextCourse: any = next?.course;
+  res.json({
+    activeBatches: batches.length,
+    totalStudents: students.length,
+    classesToday,
+    pendingTasks,
+    upcoming: next && {
+      id: next.id, topic: next.topic, courseTitle: nextCourse?.title ?? "",
+      startsAt: next.startsAt, endsAt: next.endsAt, meetingUrl: next.meetingUrl,
+      students: batches.find((b) => b.id === String(nextCourse?._id))?.students ?? 0,
+    },
+    batches,
+  });
+}));
+
+teaching.get("/mentor/batches/:id/students", requireRole("MENTOR", "ADMIN"), wrap(async (req, res) => {
+  const c = await Course.findById(req.params.id);
+  if (!c || (req.user!.role === "MENTOR" && c.mentor?.toString() !== req.user!.id)) return res.status(403).json({ error: "Not your batch" });
+  const rows = await Enrollment.find({ course: c.id }).populate("user", "name email").limit(500);
+  res.json(rows.map((e: any) => ({ id: e.user?.id, name: e.user?.name, email: e.user?.email, progressPct: e.progressPct })));
+}));
+
+teaching.post("/assignments", requireRole("MENTOR", "ADMIN"), wrap(async (req, res) => {
+  const b = z.object({ course: oid, title: z.string().min(3), instructions: z.string().default(""), maxMarks: z.number().int().min(1).max(1000).default(100), dueAt: z.coerce.date() }).parse(req.body);
+  const c = await Course.findById(b.course);
+  if (!c || (req.user!.role === "MENTOR" && c.mentor?.toString() !== req.user!.id)) return res.status(403).json({ error: "Not your batch" });
+  const a = await Assignment.create(b);
+  await audit(req.user!.id, "ASSIGNMENT_CREATED", a.id);
+  res.status(201).json(a);
+}));

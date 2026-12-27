@@ -58,7 +58,7 @@ auth.post("/login", wrap(async (req, res) => {
   if (!u || !(await bcrypt.compare(b.password, u.passwordHash))) return res.status(401).json({ error: "Wrong email/mobile or password" });
   if (u.status !== "ACTIVE") return res.status(403).json({ error: "Account is not active" });
   if (!(APP_ROLES[b.app] as readonly string[]).includes(u.role as string)) return res.status(403).json({ error: `This account cannot use the ${b.app} app` });
-  if (u.role === "MENTOR" && u.mentorStatus !== "APPROVED") return res.status(403).json({ error: "Your mentor profile is not approved yet" });
+  if (u.role === "MENTOR" && (u.mentorStatus === "REJECTED" || u.mentorStatus === "SUSPENDED")) return res.status(403).json({ error: "Your mentor account is not active" });
   res.json({ token: sign({ id: u.id, role: u.role as any }), user: { id: u.id, name: u.name, role: u.role, mentorStatus: u.mentorStatus, language: u.language, onboarded: u.onboarded, phoneVerified: u.phoneVerified } });
 }));
 
@@ -118,4 +118,23 @@ auth.post("/reset", wrap(async (req, res) => {
   u.passwordHash = await bcrypt.hash(b.password, 10);
   await u.save();
   res.json({ ok: true });
+}));
+
+// ---- Login with mobile OTP (used by the mentor app)
+const loginRoles = { student: "STUDENT", mentor: "MENTOR" } as const;
+
+auth.post("/otp/login/send", wrap(async (req, res) => {
+  const b = z.object({ phone: z.string().regex(/^\d{10}$/), app: z.enum(["student", "mentor"]) }).parse(req.body);
+  const u = await findByIdentifier(b.phone);
+  const ok = u && u.status === "ACTIVE" && u.role === loginRoles[b.app];
+  const code = ok ? await issueOtp(u!.id, "login") : undefined;
+  res.json({ sent: true, ...(!isProd && code ? { devCode: code } : {}) });
+}));
+
+auth.post("/otp/login/verify", wrap(async (req, res) => {
+  const b = z.object({ phone: z.string().regex(/^\d{10}$/), code: z.string().regex(/^\d{6}$/), app: z.enum(["student", "mentor"]) }).parse(req.body);
+  const u = await findByIdentifier(b.phone);
+  if (!u || u.status !== "ACTIVE" || u.role !== loginRoles[b.app] || !(await checkOtp(u.id, "login", b.code))) return res.status(400).json({ error: "Invalid or expired code" });
+  if (u.role === "MENTOR" && (u.mentorStatus === "REJECTED" || u.mentorStatus === "SUSPENDED")) return res.status(403).json({ error: "Your mentor account is not active" });
+  res.json({ token: sign({ id: u.id, role: u.role as any }), user: { id: u.id, name: u.name, email: u.email, role: u.role, mentorStatus: u.mentorStatus, language: u.language, onboarded: u.onboarded } });
 }));

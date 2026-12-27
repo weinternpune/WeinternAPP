@@ -24,6 +24,11 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setSession(Map<String, dynamic> u) {
+    user = u;
+    notifyListeners();
+  }
+
   Future<void> logout() async {
     await api.clearToken();
     user = null;

@@ -53,4 +53,5 @@ class ApiClient {
 
   Future<Map<String, dynamic>> me() async => Map<String, dynamic>.from(await get('/auth/me') as Map);
   Future<void> clearToken() => _store.delete(key: _tokenKey);
+  Future<void> saveToken(String t) => _store.write(key: _tokenKey, value: t);
 }
